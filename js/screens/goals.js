@@ -228,8 +228,8 @@ export const actions = {
     const g = store.config.groups.find((x) => x.id === ds.id);
     if (!g || !confirm(`למחוק את כל הקבוצה "${g.title}" ואת הפריטים שבה? ההיסטוריה נשארת בגיליון.`)) return;
     g.deleted = true;
-    groupItems(g.id).forEach((t) => { t.deleted = true; t.active = false; });
     delete ui.editGroups[g.id];
+    groupItems(g.id).forEach((t) => store.updateTracker(t.id, { deleted: true, active: false }, { silent: true }));
     store.touchConfig();
     scheduleSync();
   },

@@ -4,18 +4,19 @@ import { store } from '../store.js';
 import { esc, today, fmtLong, fmtNum, fmtHM, weekStart, addDays, lastDays, dayLetter, DAY_LETTERS, round } from '../util.js';
 import { header, badge, bar, act } from '../ui.js';
 import { rings, weekLine } from '../charts.js';
-import { habitList, dailyLearning, isDone, checkinStreak, dayRatio, sumRange, lastValue, trackPos, trackPct, goalProgress } from '../stats.js';
+import { habitList, habitsOn, dailyLearning, isDone, checkinStreak, dayRatio, sumRange, lastValue, trackPos, trackPct, goalProgress } from '../stats.js';
 import { fmtVal, streakText } from './common.js';
 
 function movementPct(d) {
   const parts = [];
   const steps = store.tracker('steps');
   for (const t of store.active((x) => x.domain === 'fit')) {
-    if (t.type === 'activity' && t.goal) {
+    const goal = store.goalOn(t, d);
+    if (t.type === 'activity' && goal) {
       const ws = weekStart(d);
-      parts.push(Math.min(1, sumRange(t.id, ws, d) / (t.period === 'week' ? t.goal : t.goal * 7)));
-    } else if (t.goal && ['number', 'counter', 'minutes'].includes(t.type)) {
-      parts.push(Math.min(1, (Number(store.val(d, t.id)) || 0) / t.goal));
+      parts.push(Math.min(1, sumRange(t.id, ws, d) / (t.period === 'week' ? goal : goal * 7)));
+    } else if (goal && ['number', 'counter', 'minutes'].includes(t.type)) {
+      parts.push(Math.min(1, (Number(store.val(d, t.id)) || 0) / goal));
     }
   }
   if (!parts.length && steps) return 0;
@@ -96,7 +97,7 @@ export function render() {
     const x = addDays(ws, i);
     let cls = '';
     if (x === d) cls = 'today';
-    else if (x < d) { const r = dayRatio(x, hb); cls = r === 1 ? 'full' : r > 0 ? 'part' : ''; }
+    else if (x < d) { const r = dayRatio(x, habitsOn(x)); cls = r === 1 ? 'full' : r > 0 ? 'part' : ''; }
     return `<span class="daychip ${cls}" title="${esc(fmtLong(x))}">${DAY_LETTERS[i]}</span>`;
   }).join('');
 

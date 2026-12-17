@@ -55,15 +55,17 @@ export function num(date, tid) {
   return isNaN(n) ? null : n;
 }
 
+/** Done on that day, measured against the goal that was in force that day. */
 export function isDone(t, date) {
   const v = store.val(date, t.id);
+  const goal = store.goalOn(t, date);
   switch (t.type) {
     case 'check': case 'daily': return v === true;
     case 'scale5': return v > 0;
     case 'text': return !!(v && String(v).trim());
-    case 'counter': return t.goal ? (v || 0) >= t.goal : (v || 0) > 0;
-    case 'hours': return t.goal ? (v || 0) >= t.goal * 60 : (v || 0) > 0;
-    case 'number': case 'minutes': return t.goal ? (v || 0) >= t.goal : v != null && v !== '';
+    case 'counter': return goal ? (v || 0) >= goal : (v || 0) > 0;
+    case 'hours': return goal ? (v || 0) >= goal * 60 : (v || 0) > 0;
+    case 'number': case 'minutes': return goal ? (v || 0) >= goal : v != null && v !== '';
     default: return v != null && v !== '';
   }
 }
@@ -86,6 +88,10 @@ export function checkinStreak(date = today()) {
 }
 
 export const habitList = () => store.active((t) => t.domain === 'habits' && t.type === 'check');
+/** Habits as they were on that day: added later ones left out, deleted ones kept. */
+export const habitsOn = (date) => store.trackersOn(date, (t) => t.domain === 'habits' && t.type === 'check');
+/** חשבון נפש check items as they were on that day. */
+export const soulChecksOn = (date) => store.trackersOn(date, (t) => t.domain === 'soul' && t.type === 'check');
 export const dailyLearning = () => store.active((t) => t.type === 'daily');
 export const tracks = () => store.active((t) => t.type === 'track');
 export const goals = () => store.active((t) => t.type === 'goal');

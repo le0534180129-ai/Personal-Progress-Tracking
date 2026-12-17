@@ -1,6 +1,6 @@
 // Service worker: offline app shell, cached fonts, and push notifications.
 // Bump VERSION whenever you upload new files, so phones pick up the change.
-const VERSION = 'mt-1.0.0';
+const VERSION = 'mt-1.0.1';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/util.js', './js/defaults.js', './js/store.js', './js/stats.js', './js/sync.js',

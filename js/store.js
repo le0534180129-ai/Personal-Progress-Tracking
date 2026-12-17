@@ -11,7 +11,10 @@
 //   cur|trackerId            current position of a learning track {pos, date}
 
 import { defaultConfig } from './defaults.js';
-import { uid } from './util.js';
+import { uid, today, addDays } from './util.js';
+
+/** Start of time for trackers made before their dates were recorded. */
+export const MIN_DAY = '0000-01-01';
 
 const KEY = 'mt.v1';
 const listeners = new Set();
@@ -94,6 +97,13 @@ export const store = {
   updateTracker(id, patch, opts) {
     const t = this.tracker(id);
     if (!t) return;
+    // Switching off or deleting closes the tracker's life today, switching on
+    // opens a new one; a new goal applies from today on. Past days keep the
+    // tracker list and the goals they had, so their statistics never change.
+    const wasLive = !t.deleted && t.active;
+    const isLive = !(patch.deleted ?? t.deleted) && (patch.active ?? t.active);
+    if (wasLive !== isLive) this.setLive(t, isLive);
+    if ('goal' in patch && (patch.goal ?? null) !== (t.goal ?? null)) this.recordGoal(t, patch.goal ?? null);
     Object.assign(t, patch);
     this.touchConfig(opts);
   },
@@ -103,12 +113,85 @@ export const store = {
       onHome: false, homeChart: false, checkin: false, active: true, deleted: false,
       ...obj, id: obj.id || uid('t'),
     };
+    if (!t.life) t.life = t.active ? [[today(), null]] : [];
     this.config.trackers.push(t);
     this.touchConfig();
     return t;
   },
   /** Deleting keeps the history: the tracker is hidden, its records stay. */
   removeTracker(id) { this.updateTracker(id, { deleted: true, active: false }); },
+
+  // ---- life of a tracker: the days it was there to be tracked
+  /** First and last day with a real value, per tracker id (cached per version). */
+  daySpans() {
+    if (this._spansVer === this.ver && this._spans) return this._spans;
+    const out = {};
+    for (const k in this.rec) {
+      if (k.charCodeAt(0) !== 100 /* d */) continue;
+      const v = this.rec[k][0];
+      if (v === null || v === undefined || v === '' || v === false) continue;
+      const date = k.slice(2, 12), tid = k.slice(13);
+      const s = out[tid];
+      if (!s) out[tid] = [date, date];
+      else { if (date < s[0]) s[0] = date; if (date > s[1]) s[1] = date; }
+    }
+    this._spans = out;
+    this._spansVer = this.ver;
+    return out;
+  },
+  /**
+   * Periods [from, to) in which the tracker existed; to = null means it still
+   * does. Trackers from before this was recorded: always, if still on; until
+   * their last value, if already deleted or switched off.
+   */
+  lifeOf(t) {
+    if (Array.isArray(t.life)) return t.life;
+    if (!t.deleted && t.active) return [[MIN_DAY, null]];
+    const s = this.daySpans()[t.id];
+    return s ? [[MIN_DAY, addDays(s[1], 1)]] : [];
+  },
+  existsOn(t, date) {
+    const life = this.lifeOf(t);
+    if (!life.length) return false;
+    // A value filled in for a day before the tracker was added counts too.
+    const s = this.daySpans()[t.id];
+    if (s && date >= s[0] && date < life[0][0]) return true;
+    return life.some(([a, b]) => date >= a && (b == null || date < b));
+  },
+  setLive(t, on) {
+    const life = this.lifeOf(t).map((p) => [...p]);
+    const d = today();
+    const last = life[life.length - 1];
+    if (on && !(last && last[1] == null)) {
+      if (last && last[1] >= d) last[1] = null;   // switched off earlier today: reopen
+      else life.push([d, null]);
+    } else if (!on && last && last[1] == null) {
+      if (last[0] >= d) life.pop();              // added today: as if it never was
+      else last[1] = d;
+    }
+    t.life = life;
+  },
+  /** Goal history [[fromDay, goal], ...]; t.goal is always the latest one. */
+  recordGoal(t, goal) {
+    const d = today();
+    const h = Array.isArray(t.goalHist) ? t.goalHist.map((p) => [...p]) : [[MIN_DAY, t.goal ?? null]];
+    const last = h[h.length - 1];
+    if (last[0] >= d) last[1] = goal; else h.push([d, goal]);
+    if (h.length > 1 && h[h.length - 1][1] === h[h.length - 2][1]) h.pop();
+    t.goalHist = h;
+  },
+  /** The goal that was in force on that day. */
+  goalOn(t, date) {
+    const h = t.goalHist;
+    if (!Array.isArray(h) || !h.length) return t.goal;
+    let g = h[0][1];
+    for (const [from, v] of h) if (from <= date) g = v;
+    return g;
+  },
+  /** Every tracker that existed on that day, deleted or switched off since included. */
+  trackersOn(date, filter = () => true) {
+    return this.config.trackers.filter((t) => filter(t) && this.existsOn(t, date));
+  },
 
   groups() { return this.config.groups.filter((g) => !g.deleted); },
   areas() { return this.config.areas.filter((a) => !a.deleted); },

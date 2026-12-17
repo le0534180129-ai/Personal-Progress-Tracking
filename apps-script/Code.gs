@@ -290,6 +290,48 @@ function dailyColumns_(config, map) {
   });
 }
 
+// ---- חיי מעקב: באילו ימים הוא היה קיים, ואיזה יעד היה בתוקף בכל יום.
+// כך מחיקה, כיבוי, הוספה או שינוי יעד משפיעים רק מאותו יום והלאה.
+const MIN_DAY = '0000-01-01';
+
+/** היום הראשון והאחרון עם ערך אמיתי, לכל מעקב. */
+function daySpans_(map) {
+  const out = {};
+  Object.keys(map).forEach(function (k) {
+    if (k.indexOf('d|') !== 0) return;
+    const v = map[k].v;
+    if (v === null || v === undefined || v === '' || v === false) return;
+    const date = k.slice(2, 12), tid = k.slice(13);
+    const s = out[tid];
+    if (!s) out[tid] = [date, date];
+    else { if (date < s[0]) s[0] = date; if (date > s[1]) s[1] = date; }
+  });
+  return out;
+}
+
+function lifeOf_(t, spans) {
+  if (Array.isArray(t.life)) return t.life;
+  if (!t.deleted && t.active) return [[MIN_DAY, null]];
+  const s = spans[t.id];
+  return s ? [[MIN_DAY, addDays_(s[1], 1)]] : [];
+}
+
+function existsOn_(t, d, spans) {
+  const life = lifeOf_(t, spans);
+  if (!life.length) return false;
+  const s = spans[t.id];
+  if (s && d >= s[0] && d < life[0][0]) return true;
+  return life.some(function (p) { return d >= p[0] && (p[1] == null || d < p[1]); });
+}
+
+function goalOn_(t, d) {
+  const h = t.goalHist;
+  if (!Array.isArray(h) || !h.length) return t.goal;
+  let g = h[0][1];
+  h.forEach(function (p) { if (p[0] <= d) g = p[1]; });
+  return g;
+}
+
 function cellValue_(t, v) {
   if (v === null || v === undefined || v === '' || v === false) return '';
   if (v === true) return '✓';
@@ -301,7 +343,8 @@ function cellValue_(t, v) {
 
 function rebuildReadable_(ss, map, config) {
   const cols = dailyColumns_(config, map);
-  const habits = (config.trackers || []).filter(function (t) { return !t.deleted && t.active && t.domain === 'habits' && t.type === 'check'; });
+  const spans = daySpans_(map);
+  const allHabits = (config.trackers || []).filter(function (t) { return t.domain === 'habits' && t.type === 'check'; });
 
   // ---- יומי
   const dates = {};
@@ -316,6 +359,7 @@ function rebuildReadable_(ss, map, config) {
   }));
   const rows = dayList.map(function (d) {
     const get = function (id) { const r = map['d|' + d + '|' + id]; return r ? r.v : null; };
+    const habits = allHabits.filter(function (h) { return existsOn_(h, d, spans); });
     const doneHabits = habits.filter(function (h) { return get(h.id) === true; }).length;
     const c = map['c|' + d];
     return [dateObj_(d), dayName_(d), c && c.v === true ? '✓' : '', habits.length ? Math.round(doneHabits / habits.length * 100) : '']
@@ -491,13 +535,29 @@ function sendWeekly_(ss, config, saturday) {
   const byDomain = function (dom, types) {
     return active.filter(function (t) { return t.domain === dom && (!types || types.indexOf(t.type) >= 0); });
   };
+  // מה שהיה קיים לפחות יום אחד השבוע, כולל מה שנמחק או כובה מאז.
+  // כל פריט נמדד רק מול הימים שבהם היה קיים, ומול היעד שהיה בתוקף באותו יום.
+  const spans = daySpans_(map);
+  const daysOf = function (t) { return days.filter(function (d) { return existsOn_(t, d, spans); }); };
+  const weekOf = function (dom, types) {
+    return (config.trackers || []).filter(function (t) {
+      return t.domain === dom && types.indexOf(t.type) >= 0 && daysOf(t).length;
+    });
+  };
   const isDone = function (t, d) {
     const v = val(d, t.id);
+    const goal = goalOn_(t, d);
     if (t.type === 'check' || t.type === 'daily') return v === true;
     if (t.type === 'scale5') return v > 0;
-    if (t.type === 'counter') return t.goal ? (v || 0) >= t.goal : (v || 0) > 0;
-    if (t.type === 'hours') return t.goal ? (v || 0) >= t.goal * 60 : (v || 0) > 0;
+    if (t.type === 'counter') return goal ? (v || 0) >= goal : (v || 0) > 0;
+    if (t.type === 'hours') return goal ? (v || 0) >= goal * 60 : (v || 0) > 0;
+    if (t.type === 'number' || t.type === 'minutes') return goal ? (v || 0) >= goal : v != null && v !== '';
     return v != null && v !== '';
+  };
+  const doneRow = function (t) {
+    const ds = daysOf(t);
+    const n = ds.filter(function (d) { return isDone(t, d); }).length;
+    return barRow_(t.name, n / ds.length, n + '/' + ds.length);
   };
   const nums = function (id) {
     return days.map(function (d) { return Number(val(d, id)); }).filter(function (n) { return !isNaN(n) && n > 0; });
@@ -510,14 +570,12 @@ function sendWeekly_(ss, config, saturday) {
   const sections = [];
 
   // הרגלים
-  const habits = byDomain('habits', ['check']);
+  const habits = weekOf('habits', ['check']);
   if (habits.length) {
-    const rows = habits.map(function (h) {
-      const n = days.filter(function (d) { return isDone(h, d); }).length;
-      return barRow_(h.name, n / 7, n + '/7');
-    });
-    const total = sum(habits.map(function (h) { return days.filter(function (d) { return isDone(h, d); }).length; }));
-    sections.push(section_('הרגלים', Math.round(total / (habits.length * 7) * 100) + '% עמידה', rows.join('')));
+    const rows = habits.map(doneRow);
+    const total = sum(habits.map(function (h) { return daysOf(h).filter(function (d) { return isDone(h, d); }).length; }));
+    const possible = sum(habits.map(function (h) { return daysOf(h).length; }));
+    sections.push(section_('הרגלים', Math.round(total / possible * 100) + '% עמידה', rows.join('')));
   }
 
   // כושר ובריאות
@@ -539,10 +597,7 @@ function sendWeekly_(ss, config, saturday) {
 
   // לימוד
   const learn = [];
-  byDomain('learn', ['daily']).forEach(function (t) {
-    const n = days.filter(function (d) { return isDone(t, d); }).length;
-    learn.push(barRow_(t.name, n / 7, n + '/7'));
-  });
+  weekOf('learn', ['daily']).forEach(function (t) { learn.push(doneRow(t)); });
   const study = active.filter(function (t) { return t.type === 'minutes' && t.domain === 'learn'; });
   study.forEach(function (t) { const a = nums(t.id); if (a.length) learn.push(statRow_(t.name, hm(sum(a)) + ' שעות', '')); });
   active.filter(function (t) { return t.type === 'track'; }).forEach(function (t) {
@@ -563,15 +618,12 @@ function sendWeekly_(ss, config, saturday) {
 
   // חשבון נפש
   const soul = [];
-  const groups = (config.groups || []).filter(function (g) { return !g.deleted; });
-  groups.concat([{ id: '', title: 'עוד' }]).forEach(function (g) {
-    const items = byDomain('soul', ['check', 'counter']).filter(function (t) { return (t.group || '') === g.id; });
+  const soulItems = weekOf('soul', ['check', 'counter']);
+  (config.groups || []).concat([{ id: '', title: 'עוד' }]).forEach(function (g) {
+    const items = soulItems.filter(function (t) { return (t.group || '') === g.id; });
     if (!items.length) return;
     soul.push('<div style="font-weight:700;margin:10px 0 4px">' + esc_(g.title) + '</div>');
-    items.forEach(function (t) {
-      const n = days.filter(function (d) { return isDone(t, d); }).length;
-      soul.push(barRow_(t.name, n / 7, n + '/7'));
-    });
+    items.forEach(function (t) { soul.push(doneRow(t)); });
   });
   const middot = byDomain('soul', ['scale5']);
   if (middot.length) {

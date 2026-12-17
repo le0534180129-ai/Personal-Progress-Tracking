@@ -5,7 +5,7 @@ import { ui, setUi } from '../state.js';
 import { esc, today, addDays, daysBetween, fmtDayMonth, fmtShort, fmtHM, fmtNum, fmtDuration, weekStart, parseIso, MONTHS, DAY_LETTERS, round, lastDays } from '../util.js';
 import { header, badge, seg, act, openSheet, closeSheet } from '../ui.js';
 import { periodLine, bars } from '../charts.js';
-import { series, habitList, dayRatio, isDone, avgOf, sumRange, studyMinutes } from '../stats.js';
+import { series, habitsOn, soulChecksOn, dayRatio, isDone, avgOf, sumRange, studyMinutes } from '../stats.js';
 
 const PERIODS = [['week', 'שבוע', 7], ['month', 'חודש', 30], ['year', 'שנה', 365]];
 const CHARTABLE = ['number', 'hours', 'counter', 'minutes', 'scale5', 'activity'];
@@ -69,7 +69,6 @@ function heatmap() {
   const y = now.getFullYear(), m = now.getMonth();
   const first = new Date(y, m, 1);
   const last = new Date(y, m + 1, 0).getDate();
-  const hb = habitList();
   let cells = DAY_LETTERS.map((l) => `<span class="wd">${l}</span>`).join('');
   cells += '<span></span>'.repeat(first.getDay());
   for (let day = 1; day <= last; day++) {
@@ -77,7 +76,7 @@ function heatmap() {
     let cls = '';
     if (d === t0) cls = 'today';
     else if (d > t0) cls = 'future';
-    else { const r = dayRatio(d, hb); cls = r === 1 ? 'full' : r > 0 ? 'part' : ''; }
+    else { const r = dayRatio(d, habitsOn(d)); cls = r === 1 ? 'full' : r > 0 ? 'part' : ''; }
     cells += `<span class="c ${cls}">${day}</span>`;
   }
   return `<div class="ink card">
@@ -92,12 +91,15 @@ function weekSummary() {
   const dates = [];
   for (let d = ws; d <= t0; d = addDays(d, 1)) dates.push(d);
   const stats = [];
-  const hb = habitList();
-  if (hb.length) {
-    const tot = hb.length * dates.length;
-    const done = dates.reduce((a, d) => a + hb.filter((t) => isDone(t, d)).length, 0);
-    stats.push(['הרגלים', `${Math.round((done / tot) * 100)}%`]);
-  }
+  // Each day counts the habits it had: one added mid-week does not lower the
+  // days before it, and one deleted keeps the days it was done.
+  const share = (listOn) => {
+    let tot = 0, done = 0;
+    for (const d of dates) { const l = listOn(d); tot += l.length; done += l.filter((t) => isDone(t, d)).length; }
+    return { tot, done };
+  };
+  const hb = share(habitsOn);
+  if (hb.tot) stats.push(['הרגלים', `${Math.round((hb.done / hb.tot) * 100)}%`]);
   if (store.tracker('study') && !store.tracker('study').deleted) stats.push(['לימוד', fmtHM(studyMinutes(dates)), 'שעות']);
   const steps = store.tracker('steps');
   if (steps && steps.active) { const a = avgOf('steps', dates); stats.push(['צעדים', a == null ? '–' : fmtNum(a), 'ממוצע']); }
@@ -107,11 +109,8 @@ function weekSummary() {
   if (water && water.active) { const a = avgOf('water', dates); stats.push(['מים', a == null ? '–' : fmtNum(a, 1), 'כוסות']); }
   const actT = store.tracker('activity');
   if (actT && actT.active) stats.push(['אימונים', fmtNum(sumRange('activity', ws, t0), 1), 'ק״מ']);
-  const soul = store.active((t) => t.domain === 'soul' && t.type === 'check');
-  if (soul.length) {
-    const done = dates.reduce((a, d) => a + soul.filter((t) => isDone(t, d)).length, 0);
-    stats.push(['חשבון נפש', `${done}/${soul.length * dates.length}`, 'סימונים']);
-  }
+  const soul = share(soulChecksOn);
+  if (soul.tot) stats.push(['חשבון נפש', `${soul.done}/${soul.tot}`, 'סימונים']);
   return `<div class="ink card">
     <div class="card-h"><div class="card-t">סיכום השבוע</div>${badge(`${fmtShort(ws)}–${fmtShort(t0)}`)}</div>
     <div class="grid2" style="gap:10px">${stats.map(([l, v, s]) => `<div style="border:2px solid #111;border-radius:14px;background:#fff;padding:8px 10px">
