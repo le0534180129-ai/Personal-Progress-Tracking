@@ -72,6 +72,7 @@ export function isDone(t, date) {
 
 /** Consecutive done days ending today (or yesterday, if today is still open). */
 export function streak(t, date = today()) {
+  if (isPeriodic(t, date)) return periodStreak(t, date);
   let d = date;
   if (!isDone(t, d)) d = addDays(d, -1);
   let n = 0;
@@ -87,11 +88,62 @@ export function checkinStreak(date = today()) {
   return n;
 }
 
-export const habitList = () => store.active((t) => t.domain === 'habits' && t.type === 'check');
+// ---- tasks that are not daily: every second day, or a few times a week
+export const isPeriodic = (t, date = today()) => store.freqOn(t, date) !== 'day';
+export const timesOf = (t) => Math.max(1, Number(t.times) || 1);
+/** Days the task was done this week, up to and including `date`. */
+export function weekDone(t, date = today()) {
+  const out = [];
+  for (let d = weekStart(date); d <= date; d = addDays(d, 1)) if (isDone(t, d)) out.push(d);
+  return out;
+}
+/** Last day the task was done, up to and including `date`. */
+export function lastDone(t, date = today()) {
+  const s = series(t.id);
+  for (let i = s.length - 1; i >= 0; i--) if (s[i][0] <= date && s[i][1] === true) return s[i][0];
+  return null;
+}
+/** Days from a to b without counting Shabbat, when the task cannot be done. */
+function weekdayGap(a, b) {
+  let n = 0;
+  for (let d = addDays(a, 1); d <= b; d = addDays(d, 1)) if (parseIso(d).getDay() !== 6) n++;
+  return n;
+}
+/** Nothing left to do for this item on that day. */
+export function isMet(t, date = today()) {
+  const f = store.freqOn(t, date);
+  if (f === 'day') return isDone(t, date);
+  if (f === 'week') return weekDone(t, date).length >= timesOf(t);
+  const last = lastDone(t, date);
+  return !!last && weekdayGap(last, date) < 2;
+}
+/** Weeks in a row that reached the target, or times in a row without skipping. */
+function periodStreak(t, date) {
+  let n = 0;
+  if (store.freqOn(t, date) === 'week') {
+    if (weekDone(t, date).length >= timesOf(t)) n++;
+    let end = addDays(weekStart(date), -1);
+    while (n < 520 && weekDone(t, end).length >= timesOf(t)) { n++; end = addDays(end, -7); }
+    return n;
+  }
+  let cur = lastDone(t, date);
+  if (!cur || weekdayGap(cur, date) > 2) return 0;
+  while (cur) {
+    n++;
+    const prev = lastDone(t, addDays(cur, -1));
+    if (!prev || weekdayGap(prev, cur) > 2) break;
+    cur = prev;
+  }
+  return n;
+}
+
+/** Daily habits only; the other frequencies are in taskList. */
+export const habitList = () => store.active((t) => t.domain === 'habits' && t.type === 'check' && !isPeriodic(t));
+export const taskList = () => store.active((t) => t.domain === 'habits' && t.type === 'check' && isPeriodic(t));
 /** Habits as they were on that day: added later ones left out, deleted ones kept. */
-export const habitsOn = (date) => store.trackersOn(date, (t) => t.domain === 'habits' && t.type === 'check');
+export const habitsOn = (date) => store.trackersOn(date, (t) => t.domain === 'habits' && t.type === 'check' && !isPeriodic(t, date));
 /** חשבון נפש check items as they were on that day. */
-export const soulChecksOn = (date) => store.trackersOn(date, (t) => t.domain === 'soul' && t.type === 'check');
+export const soulChecksOn = (date) => store.trackersOn(date, (t) => t.domain === 'soul' && t.type === 'check' && !isPeriodic(t, date));
 export const dailyLearning = () => store.active((t) => t.type === 'daily');
 export const tracks = () => store.active((t) => t.type === 'track');
 export const goals = () => store.active((t) => t.type === 'goal');

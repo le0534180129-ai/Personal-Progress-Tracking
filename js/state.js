@@ -5,6 +5,7 @@ import { today } from './util.js';
 export const ui = {
   tab: 'home',
   date: today(),            // date edited on the update screen
+  fillDate: '',             // day being completed on the "השלמה" screen
   period: 'month',          // data screen
   goalsView: 'goals',       // 'goals' | 'nefesh'
   editHabits: false,

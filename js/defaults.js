@@ -31,6 +31,9 @@ export const TYPES_BY_DOMAIN = {
   soul: ['check', 'scale5', 'text', 'counter'],
 };
 
+/** How often a check item is due. 'week' goes with t.times. */
+export const FREQS = [['day', 'כל יום'], ['alt', 'פעם ביומיים'], ['week', 'כל שבוע']];
+
 /** Sefaria daily-learning calendars: [key used by the API, Hebrew label]. */
 export const SEFARIA_SOURCES = [
   ['Daf Yomi', 'דף יומי'],

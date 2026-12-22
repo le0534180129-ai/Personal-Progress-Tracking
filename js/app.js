@@ -12,8 +12,9 @@ import * as study from './screens/study.js';
 import * as data from './screens/data.js';
 import * as goals from './screens/goals.js';
 import * as settings from './screens/settings.js';
+import * as backfill from './screens/backfill.js';
 
-const SCREENS = { home, update, study, data, goals };
+const SCREENS = { home, update, study, data, goals, fill: backfill };
 const TABS = [
   ['home', 'היום', icons.home],
   ['update', 'עדכון', icons.plus],
@@ -22,10 +23,10 @@ const TABS = [
   ['goals', 'מטרות', icons.target],
 ];
 
-const ACTIONS = Object.assign({}, common.actions, update.actions, study.actions, data.actions, goals.actions, settings.actions, {
+const ACTIONS = Object.assign({}, common.actions, update.actions, study.actions, data.actions, goals.actions, settings.actions, backfill.actions, {
   go(ds) { location.hash = '#/' + ds.tab; },
 });
-const INPUTS = Object.assign({}, common.inputs, update.inputs, goals.inputs, settings.inputs);
+const INPUTS = Object.assign({}, common.inputs, update.inputs, goals.inputs, settings.inputs, backfill.inputs);
 
 const view = document.getElementById('view');
 const settingsEl = document.getElementById('settings');
@@ -35,11 +36,13 @@ nav.innerHTML = TABS.map(([id, label, icon]) => `<a href="#/${id}" data-tab="${i
 
 // ---------------------------------------------------------------- routing
 function readHash() {
+  const was = ui.tab;
   const h = (location.hash || '').replace(/^#\/?/, '');
   if (h === 'nefesh') { ui.tab = 'goals'; ui.goalsView = 'nefesh'; }
   else if (h === 'settings') { ui.settingsOpen = true; }
   else if (SCREENS[h]) { ui.tab = h; }
   else ui.tab = 'home';
+  if (was === 'fill' && ui.tab !== 'fill') ui.date = today();   // the past day was only for that screen
 }
 
 let lastTab = null;
@@ -60,7 +63,7 @@ function draw() {
   if (ui.date > today()) ui.date = today();
   view.innerHTML = SCREENS[ui.tab].render();
   nav.querySelectorAll('a').forEach((a) => {
-    if (a.dataset.tab === ui.tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    if (a.dataset.tab === (ui.tab === 'fill' ? 'update' : ui.tab)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   if (ui.settingsOpen) {
     const sc = settingsEl.firstElementChild ? settingsEl.firstElementChild.scrollTop : 0;

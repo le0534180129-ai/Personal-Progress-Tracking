@@ -5,7 +5,8 @@ import { ui } from '../state.js';
 import { esc, today, fmtLong, fmtNum, round } from '../util.js';
 import { header, badge, checkRow, act, toast } from '../ui.js';
 import { habitList, isDone, checkinDone, lastValue } from '../stats.js';
-import { fmtVal, parseVal, openWorkout, openDatePicker, recentLogs } from './common.js';
+import { fmtVal, parseVal, openWorkout, openDatePicker, recentLogs, tasksCard } from './common.js';
+import { shabbatBanner } from './backfill.js';
 import { markCheckinDone, scheduleSync, syncNow } from '../sync.js';
 
 const STEP_TYPES = ['number', 'counter', 'hours', 'minutes'];
@@ -31,26 +32,36 @@ function stepper(t, d) {
     </div></div>`;
 }
 
-export function render() {
-  const d = ui.date > today() ? today() : ui.date;
+export function steppersCard(d) {
   const steps = store.active((t) => t.checkin && STEP_TYPES.includes(t.type));
+  return steps.length ? `<div class="ink card" style="gap:6px">${steps.map((t) => stepper(t, d)).join('<hr class="divider">')}</div>` : '';
+}
+export function habitsCard(d, title) {
   const hb = habitList();
   const done = hb.filter((t) => isDone(t, d)).length;
+  return `<div class="ink card tight">
+        <div class="card-h"><div class="card-t">${title}</div>${badge(`${done} מתוך ${hb.length}`)}</div>
+        ${hb.length ? hb.map((t) => checkRow({ on: isDone(t, d), name: t.name, actAttr: act('toggle', { id: t.id, d }) })).join('')
+          : '<div class="empty">אין הרגלים. מוסיפים ב"מטרות" או בהגדרות.</div>'}
+      </div>`;
+}
+
+export function render() {
+  const d = ui.date > today() ? today() : ui.date;
   const saved = checkinDone(d);
   const isToday = d === today();
   return `<main class="screen">
     ${header({ sub: fmtLong(d) + (isToday ? '' : ' · לא היום'), subAct: act('pickDay'), title: 'סיכום ערב', sticker: saved ? 'נשמר ✓' : 'דקה אחת' })}
     <div class="col">
-      ${steps.length ? `<div class="ink card" style="gap:6px">${steps.map((t) => stepper(t, d)).join('<hr class="divider">')}</div>` : ''}
+      ${shabbatBanner()}
+      ${steppersCard(d)}
     </div>
     <div class="col">
-      <div class="ink card tight">
-        <div class="card-h"><div class="card-t">הרגלים ${isToday ? 'היום' : 'ביום הזה'}</div>${badge(`${done} מתוך ${hb.length}`)}</div>
-        ${hb.length ? hb.map((t) => checkRow({ on: isDone(t, d), name: t.name, actAttr: act('toggle', { id: t.id }) })).join('')
-          : '<div class="empty">אין הרגלים. מוסיפים ב"מטרות" או בהגדרות.</div>'}
-      </div>
+      ${habitsCard(d, isToday ? 'הרגלים היום' : 'הרגלים ביום הזה')}
+      ${tasksCard(d)}
       ${store.active((t) => t.type === 'activity').length ? `<button class="btn-dashed" ${act('workout')}>+ רישום אימון</button>` : ''}
       <button class="btn-primary" ${act('saveCheckin')}>${saved ? 'עדכון הסיכום' : 'שמירה'}</button>
+      <button class="btn-dashed" ${act('openFill')}>השלמת שבת או יום שעבר</button>
       ${recentLogs('workout', 3)}
     </div>
   </main>`;
@@ -60,7 +71,7 @@ export const actions = {
   pickDay() { openDatePicker(); },
   workout() { openWorkout(); },
   toggle(ds) {
-    const d = ui.date;
+    const d = ds.d || ui.date;
     const t = store.tracker(ds.id);
     store.setVal(d, ds.id, !isDone(t, d));
     scheduleSync();

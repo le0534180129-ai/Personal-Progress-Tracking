@@ -332,6 +332,21 @@ function goalOn_(t, d) {
   return g;
 }
 
+/** תדירות של פריט וי/איקס באותו יום: day, alt (פעם ביומיים) או week (t.times פעמים בשבוע). */
+function freqOn_(t, d) {
+  if (t.type !== 'check') return 'day';
+  const h = t.freqHist;
+  if (!Array.isArray(h) || !h.length) return t.freq || 'day';
+  let f = h[0][1];
+  h.forEach(function (p) { if (p[0] <= d) f = p[1]; });
+  return f;
+}
+function isTask_(t) { return t.type === 'check' && (t.freq || 'day') !== 'day'; }
+function sundayOf_(s) {
+  const p = s.split('-').map(Number);
+  return addDays_(s, -new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay());
+}
+
 function cellValue_(t, v) {
   if (v === null || v === undefined || v === '' || v === false) return '';
   if (v === true) return '✓';
@@ -359,7 +374,7 @@ function rebuildReadable_(ss, map, config) {
   }));
   const rows = dayList.map(function (d) {
     const get = function (id) { const r = map['d|' + d + '|' + id]; return r ? r.v : null; };
-    const habits = allHabits.filter(function (h) { return existsOn_(h, d, spans); });
+    const habits = allHabits.filter(function (h) { return freqOn_(h, d) === 'day' && existsOn_(h, d, spans); });
     const doneHabits = habits.filter(function (h) { return get(h.id) === true; }).length;
     const c = map['c|' + d];
     return [dateObj_(d), dayName_(d), c && c.v === true ? '✓' : '', habits.length ? Math.round(doneHabits / habits.length * 100) : '']
@@ -379,11 +394,23 @@ function rebuildReadable_(ss, map, config) {
     const p = k.split('|');
     if (p[0] === 'w' || p[0] === 'wm' || p[0] === 'wf') weeks[p[1]] = true;
   });
-  const wHeader = ['שבוע (מיום ראשון)', 'מידת השבוע', 'מיקוד'].concat(areas.map(function (a) { return a.name + (a.deleted ? ' · נמחק' : ''); }));
+  // כמה פעמים בשבוע נעשתה כל מטלה שאינה יומית
+  const tasks = (config.trackers || []).filter(function (t) { return isTask_(t) && (!t.deleted || spans[t.id]); });
+  const taskCount = {};
+  Object.keys(map).forEach(function (k) {
+    const p = k.split('|');
+    if (p[0] !== 'd' || map[k].v !== true || !tasks.some(function (t) { return t.id === p[2]; })) return;
+    const w = sundayOf_(p[1]);
+    weeks[w] = true;
+    taskCount[w + '|' + p[2]] = (taskCount[w + '|' + p[2]] || 0) + 1;
+  });
+  const wHeader = ['שבוע (מיום ראשון)', 'מידת השבוע', 'מיקוד'].concat(areas.map(function (a) { return a.name + (a.deleted ? ' · נמחק' : ''); }))
+    .concat(tasks.map(function (t) { return t.name + ' (פעמים)' + (t.deleted ? ' · נמחק' : ''); }));
   const wRows = Object.keys(weeks).sort().map(function (w) {
     const wm = map['wm|' + w], wf = map['wf|' + w];
     return [dateObj_(w), wm ? (trackerName[wm.v] || '') : '', wf ? String(wf.v || '') : '']
-      .concat(areas.map(function (a) { const r = map['w|' + w + '|' + a.id]; return r && r.v != null ? Number(r.v) : ''; }));
+      .concat(areas.map(function (a) { const r = map['w|' + w + '|' + a.id]; return r && r.v != null ? Number(r.v) : ''; }))
+      .concat(tasks.map(function (t) { return taskCount[w + '|' + t.id] || ''; }));
   });
   writeTable_(ss.getSheetByName(SH.weekly), wHeader, wRows, function (sh, n) {
     if (n) sh.getRange(2, 1, n, 1).setNumberFormat('dd.MM.yyyy');
@@ -538,7 +565,7 @@ function sendWeekly_(ss, config, saturday) {
   // מה שהיה קיים לפחות יום אחד השבוע, כולל מה שנמחק או כובה מאז.
   // כל פריט נמדד רק מול הימים שבהם היה קיים, ומול היעד שהיה בתוקף באותו יום.
   const spans = daySpans_(map);
-  const daysOf = function (t) { return days.filter(function (d) { return existsOn_(t, d, spans); }); };
+  const daysOf = function (t) { return days.filter(function (d) { return freqOn_(t, d) === 'day' && existsOn_(t, d, spans); }); };
   const weekOf = function (dom, types) {
     return (config.trackers || []).filter(function (t) {
       return t.domain === dom && types.indexOf(t.type) >= 0 && daysOf(t).length;
@@ -576,6 +603,16 @@ function sendWeekly_(ss, config, saturday) {
     const total = sum(habits.map(function (h) { return daysOf(h).filter(function (d) { return isDone(h, d); }).length; }));
     const possible = sum(habits.map(function (h) { return daysOf(h).length; }));
     sections.push(section_('הרגלים', Math.round(total / possible * 100) + '% עמידה', rows.join('')));
+  }
+
+  // מטלות שבועיות ודו-יומיות: פעם ביומיים = 3 פעמים בשבוע, בלי שבת
+  const tasks = active.filter(isTask_);
+  if (tasks.length) {
+    sections.push(section_('מטלות השבוע', '', tasks.map(function (t) {
+      const n = days.filter(function (d) { return isDone(t, d); }).length;
+      const want = t.freq === 'alt' ? 3 : Math.max(1, Number(t.times) || 1);
+      return barRow_(t.name, n / want, n + '/' + want);
+    }).join('')));
   }
 
   // כושר ובריאות

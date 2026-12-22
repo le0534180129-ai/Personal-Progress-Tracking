@@ -45,9 +45,10 @@ export function bar(pct) {
   return `<div class="bar" role="img" aria-label="${p}%"><i style="width:${p}%"></i></div>`;
 }
 
-export function checkRow({ on, name, meta = '', actAttr, label }) {
+/** `soft`: nothing left to do today, though it was done on another day. */
+export function checkRow({ on, soft = false, name, meta = '', actAttr, label }) {
   return `<button class="chk" aria-pressed="${on}" ${actAttr} ${label ? `aria-label="${esc(label)}"` : ''}>
-    <span aria-hidden="true" class="box ${on ? 'on' : ''}">${on ? '✓' : ''}</span>
+    <span aria-hidden="true" class="box ${on ? 'on' : soft ? 'soft' : ''}">${on || soft ? '✓' : ''}</span>
     <span class="name">${esc(name)}</span>${meta ? `<span class="meta">${esc(meta)}</span>` : ''}</button>`;
 }
 

@@ -3,9 +3,9 @@
 import { store } from '../store.js';
 import { ui, setUi } from '../state.js';
 import { TYPES } from '../defaults.js';
-import { esc, fmtHM, fmtNum, today, addDays, weekStart, fmtShort, fmtLong, uid, round } from '../util.js';
-import { act, seg, chips, openSheet, closeSheet, refreshSheet, toast } from '../ui.js';
-import { tracks, trackPos, logs, recomputeDay, lastValue } from '../stats.js';
+import { esc, fmtHM, fmtNum, today, addDays, weekStart, fmtShort, fmtLong, daysBetween, parseIso, DAY_NAMES, uid, round } from '../util.js';
+import { act, seg, chips, badge, checkRow, openSheet, closeSheet, refreshSheet, toast } from '../ui.js';
+import { tracks, trackPos, logs, recomputeDay, lastValue, taskList, isDone, isMet, isPeriodic, timesOf, weekDone, lastDone } from '../stats.js';
 import { scheduleSync } from '../sync.js';
 
 export const NUMERIC = ['number', 'counter', 'hours', 'minutes', 'activity', 'scale5'];
@@ -46,12 +46,48 @@ export function trackerSub(t) {
     if (t.unit) parts.push(t.unit);
     if (t.goal) parts.push(`יעד ${t.type === 'hours' ? t.goal : fmtNum(t.goal)}${t.period === 'week' ? ' בשבוע' : ''}`);
   }
+  if (t.type === 'check' && isPeriodic(t)) parts.push(freqText(t));
   if (t.source === 'health') parts.push('מאפל בריאות');
   return parts.join(' · ');
 }
 
 export const plural = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
 export const streakText = (n) => (n === 0 ? 'מתחילים היום' : n === 1 ? 'רצף יום אחד' : `רצף ${n} ימים`);
+
+// ---------------------------------------------------------------- weekly / every-second-day tasks
+export function freqText(t) {
+  if (t.freq === 'alt') return 'פעם ביומיים';
+  if (t.freq !== 'week') return 'כל יום';
+  const n = timesOf(t);
+  return n === 1 ? 'פעם בשבוע' : n === 2 ? 'פעמיים בשבוע' : `${n} פעמים בשבוע`;
+}
+const dayAgo = (last, d) => {
+  const n = daysBetween(last, d);
+  return n === 0 ? 'נעשה' : n === 1 ? 'נעשה אתמול' : n === 2 ? 'נעשה שלשום' : `לפני ${n} ימים`;
+};
+/** Where the task stands on day d. */
+export function taskMeta(t, d) {
+  if (t.freq === 'week') {
+    const done = weekDone(t, d), n = timesOf(t);
+    if (n > 1) return `${done.length} מתוך ${n} השבוע`;
+    if (!done.length) return 'עוד לא השבוע';
+    const last = done[done.length - 1];
+    return last === d ? 'נעשה השבוע' : `נעשה ביום ${DAY_NAMES[parseIso(last).getDay()]}`;
+  }
+  const last = lastDone(t, d);
+  return last ? dayAgo(last, d) : 'פעם ביומיים';
+}
+export const taskRow = (t, d, actName = 'toggle') => checkRow({
+  on: isDone(t, d), soft: isMet(t, d), name: t.name, meta: taskMeta(t, d), actAttr: act(actName, { id: t.id, d }),
+});
+export function tasksCard(d) {
+  const list = taskList();
+  if (!list.length) return '';
+  const met = list.filter((t) => isMet(t, d)).length;
+  return `<div class="ink card tight">
+    <div class="card-h"><div class="card-t">מטלות השבוע</div>${badge(`${met} מתוך ${list.length}`)}</div>
+    ${list.map((t) => taskRow(t, d)).join('')}</div>`;
+}
 
 // ---------------------------------------------------------------- workout sheet
 const SPORTS = [['run', 'ריצה'], ['walk', 'הליכה'], ['bike', 'אופניים']];

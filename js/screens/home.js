@@ -5,7 +5,8 @@ import { esc, today, fmtLong, fmtNum, fmtHM, weekStart, addDays, lastDays, dayLe
 import { header, badge, bar, act } from '../ui.js';
 import { rings, weekLine } from '../charts.js';
 import { habitList, habitsOn, dailyLearning, isDone, checkinStreak, dayRatio, sumRange, lastValue, trackPos, trackPct, goalProgress } from '../stats.js';
-import { fmtVal, streakText } from './common.js';
+import { fmtVal, streakText, tasksCard } from './common.js';
+import { shabbatBanner } from './backfill.js';
 
 function movementPct(d) {
   const parts = [];
@@ -106,6 +107,7 @@ export function render() {
   return `<main class="screen">
     ${header({ sub: fmtLong(d), title: 'היום שלך', sticker: streakText(checkinStreak(d)) })}
     <div class="col">
+      ${shabbatBanner()}
       <div class="ink card" style="gap:10px">
         <div class="card-h"><div class="card-t">הרגלים היום</div>${badge(`${hbDone} מתוך ${hb.length}`)}</div>
         <div style="display:flex;align-items:center;gap:14px">${rings(ringList, ringList.map((r) => `${r.name} ${r.text}`).join(', '))}
@@ -115,6 +117,7 @@ export function render() {
       ${tiles ? `<div class="grid2">${tiles}</div>` : `<div class="ink card"><div class="empty">אין משבצות במסך היום. אפשר להוסיף בהגדרות ← עריכת מעקב ← "משבצת במסך היום".</div></div>`}
     </div>
     <div class="col">
+      ${tasksCard(d)}
       ${chartCard(d)}
     </div>
   </main>`;

@@ -3,9 +3,10 @@
 import { store } from '../store.js';
 import { ui, setUi } from '../state.js';
 import { esc, today, fmtLong, fmtShort, fmtNum, weekStart, lastDays, dayLetter, uid } from '../util.js';
-import { header, badge, bar, checkRow, act, seg, openSheet, closeSheet, refreshSheet, toast } from '../ui.js';
-import { habitList, goals, isDone, streak, checkinStreak, goalProgress } from '../stats.js';
-import { openRating, streakText, NUMERIC } from './common.js';
+import { header, badge, bar, checkRow, act, seg, chips, openSheet, closeSheet, refreshSheet, toast } from '../ui.js';
+import { habitList, taskList, goals, isDone, isMet, isPeriodic, streak, checkinStreak, goalProgress } from '../stats.js';
+import { openRating, streakText, freqText, taskMeta, NUMERIC } from './common.js';
+import { FREQS } from '../defaults.js';
 import { scheduleSync, syncNow } from '../sync.js';
 
 const VIEWS = [['goals', 'מטרות'], ['nefesh', 'חשבון נפש']];
@@ -18,14 +19,15 @@ const xBtn = (id, name) => `<button class="x-btn" aria-label="הסרת ${esc(nam
 
 // ================================================================ goals view
 function habitsCard() {
-  const list = habitList();
   const ed = ui.editHabits;
   const days = lastDays(7);
-  const rows = list.map((t) => ed
+  const row = (t) => (ed
     ? `<div class="row"><span class="grow lbl">${esc(t.name)}</span>${xBtn(t.id, t.name)}</div>`
-    : `<div class="row" style="justify-content:space-between;min-height:32px"><span class="lbl">${esc(t.name)}</span>
+    : `<div class="row" style="justify-content:space-between;min-height:32px"><span><span class="lbl">${esc(t.name)}</span>${isPeriodic(t) ? `<span class="sub" style="display:block">${esc(freqText(t))}</span>` : ''}</span>
         <span style="display:flex;align-items:center;gap:8px"><span class="sq" aria-hidden="true">${days.map((d) => `<span class="${isDone(t, d) ? 'on' : ''}"></span>`).join('')}</span>
-        <b style="font-size:15px;min-width:24px;text-align:left" aria-label="רצף ${streak(t)}">${streak(t)}</b></span></div>`).join('');
+        <b style="font-size:15px;min-width:24px;text-align:left" aria-label="רצף ${streak(t)}">${streak(t)}</b></span></div>`);
+  const tasks = taskList();
+  const rows = habitList().map(row).join('') + (tasks.length ? '<hr class="divider">' + tasks.map(row).join('') : '');
   return `<div class="ink card">
     <div class="card-h"><div class="card-t">הרגלים · 7 ימים</div>${editBtn(ed, 'editHabits')}</div>
     ${rows || '<div class="empty">אין עדיין הרגלים.</div>'}
@@ -94,60 +96,70 @@ function weeklyMiddah() {
     <div class="days" role="img" aria-label="ציוני ${esc(wm.name)} בשבוע האחרון">${chipsHtml}</div></div>`;
 }
 
-function itemRow(t, ed) {
+function itemRow(t, ed, d) {
   if (ed) return `<div class="row"><span class="grow lbl">${esc(t.name)}</span>${xBtn(t.id, t.name)}</div>`;
   if (t.type === 'counter') {
-    const v = Number(store.val(today(), t.id)) || 0;
+    const v = Number(store.val(d, t.id)) || 0;
     return `<div class="row"><span class="grow lbl">${esc(t.name)}</span>
-      <button class="step-btn" aria-label="הוספה: ${esc(t.name)}" ${act('soulCount', { id: t.id, dir: 1 })}>+</button>
+      <button class="step-btn" aria-label="הוספה: ${esc(t.name)}" ${act('soulCount', { id: t.id, dir: 1, d })}>+</button>
       <b style="min-width:28px;text-align:center;font-size:20px">${v}</b>
-      <button class="step-btn" aria-label="הפחתה: ${esc(t.name)}" ${act('soulCount', { id: t.id, dir: -1 })}>−</button></div>`;
+      <button class="step-btn" aria-label="הפחתה: ${esc(t.name)}" ${act('soulCount', { id: t.id, dir: -1, d })}>−</button></div>`;
   }
-  const s = streak(t);
-  return checkRow({ on: isDone(t, today()), name: t.name, meta: s ? `רצף ${s}` : '', actAttr: act('soulToggle', { id: t.id }) });
+  const s = streak(t, d);
+  const per = isPeriodic(t);
+  return checkRow({
+    on: isDone(t, d), soft: per && isMet(t, d), name: t.name, meta: per ? taskMeta(t, d) : s ? `רצף ${s}` : '', actAttr: act('soulToggle', { id: t.id, d }),
+  });
 }
 
-function groupCard(g) {
+function groupCard(g, d = today(), canEdit = true) {
   const items = groupItems(g.id);
-  const ed = !!ui.editGroups[g.id];
-  const done = items.filter((t) => t.type === 'check' && isDone(t, today())).length;
+  const ed = canEdit && !!ui.editGroups[g.id];
+  const done = items.filter((t) => t.type === 'check' && isMet(t, d)).length;
   const checks = items.filter((t) => t.type === 'check').length;
   const title = ed
     ? `<input class="inp" style="height:40px;font-size:17px;font-weight:700" aria-label="שם הקבוצה" value="${esc(g.title)}" data-in="groupTitle" data-id="${esc(g.id)}">`
     : `<div class="card-t">${esc(g.title)}</div>${checks ? badge(`${done} מתוך ${checks}`) : ''}`;
   return `<div class="ink card tight">
-    <div class="card-h" style="margin-bottom:4px"><div class="grp" style="flex:${ed ? 1 : 'none'}">${title}</div>${editBtn(ed, 'group', { id: g.id })}</div>
-    ${items.map((t) => itemRow(t, ed)).join('') || '<div class="empty">הקבוצה ריקה.</div>'}
+    <div class="card-h" style="margin-bottom:4px"><div class="grp" style="flex:${ed ? 1 : 'none'}">${title}</div>${canEdit ? editBtn(ed, 'group', { id: g.id }) : ''}</div>
+    ${items.map((t) => itemRow(t, ed, d)).join('') || '<div class="empty">הקבוצה ריקה.</div>'}
     ${ed ? `${inlineAdd('newItem_' + g.id, 'פריט חדש…', 'addItem', { group: g.id })}
       <button class="link-btn" style="margin-top:4px" ${act('deleteGroup', { id: g.id })}>מחיקת כל הקבוצה</button>` : ''}</div>`;
 }
 
-function middotCard() {
+function middotCard(d = today(), canEdit = true) {
   const list = middot();
-  const ed = ui.editMiddot;
-  const week = weekStart(today());
+  const ed = canEdit && ui.editMiddot;
+  const week = weekStart(d);
   const wmId = store.get(`wm|${week}`) || (list[0] && list[0].id);
   const rows = list.map((m) => {
     if (ed) return `<div class="row"><span class="grow lbl b">${esc(m.name)}</span>${xBtn(m.id, m.name)}</div>`;
-    const v = store.val(today(), m.id);
+    const v = store.val(d, m.id);
     return `<div style="display:flex;flex-direction:column;gap:6px">
       <div style="display:flex;align-items:center;gap:8px"><span class="lbl b">${esc(m.name)}</span>${m.id === wmId ? '<span class="badge y" style="font-size:11px;padding:0 6px;border-radius:7px">של השבוע</span>' : ''}</div>
-      <div class="scale" role="group" aria-label="${esc(m.name)}">${[1, 2, 3, 4, 5].map((n) => `<button aria-pressed="${v === n}" ${act('score', { id: m.id, v: n })}>${n}</button>`).join('')}</div></div>`;
+      <div class="scale" role="group" aria-label="${esc(m.name)}">${[1, 2, 3, 4, 5].map((n) => `<button aria-pressed="${v === n}" ${act('score', { id: m.id, v: n, d })}>${n}</button>`).join('')}</div></div>`;
   }).join('');
   return `<div class="ink card" style="gap:10px">
-    <div class="card-h"><div class="grp"><div class="card-t">מידות</div>${badge('1–5')}</div>${editBtn(ed, 'editMiddot')}</div>
-    ${ed ? '' : '<div class="sub">כמה הצלחתי היום? 1 = קשה, 5 = מצוין</div>'}
+    <div class="card-h"><div class="grp"><div class="card-t">מידות</div>${badge('1–5')}</div>${canEdit ? editBtn(ed, 'editMiddot') : ''}</div>
+    ${ed ? '' : `<div class="sub">${d === today() ? 'כמה הצלחתי היום' : 'כמה הצלחתי ביום הזה'}? 1 = קשה, 5 = מצוין</div>`}
     ${rows || '<div class="empty">אין מידות.</div>'}
     ${ed ? inlineAdd('newMiddah', 'מידה חדשה…', 'addMiddah') : ''}</div>`;
 }
 
-function textCard() {
+function textCard(d = today()) {
   const list = texts();
   if (!list.length) return '';
   return `<div class="ink card">
     <div class="card-t">שתי שורות לסיום</div>
     ${list.map((t) => `<div class="field"><label for="tx-${esc(t.id)}">${esc(t.name)}</label>
-      <textarea id="tx-${esc(t.id)}" rows="2" placeholder="משפט או שניים" data-in="soulText" data-id="${esc(t.id)}">${esc(store.val(today(), t.id) || '')}</textarea></div>`).join('')}</div>`;
+      <textarea id="tx-${esc(t.id)}" rows="2" placeholder="משפט או שניים" data-in="soulText" data-id="${esc(t.id)}" data-d="${d}">${esc(store.val(d, t.id) || '')}</textarea></div>`).join('')}</div>`;
+}
+
+/** All of חשבון נפש for a past day, without the editing buttons. */
+export function soulCards(d) {
+  const groups = store.groups().filter((g) => groupItems(g.id).length);
+  if (groupItems('').length) groups.push({ id: '', title: 'עוד' });
+  return groups.map((g) => groupCard(g, d, false)).join('') + (middot().length ? middotCard(d, false) : '') + textCard(d);
 }
 
 function nefeshView() {
@@ -158,7 +170,7 @@ function nefeshView() {
   const loose = groupItems('');
   return `${header({ sub: fmtLong(today()), title: 'חשבון נפש', sticker })}
     ${seg(VIEWS, ui.goalsView, 'goalsView')}
-    <div class="col">${weeklyMiddah()}${groups.map(groupCard).join('')}
+    <div class="col">${weeklyMiddah()}${groups.map((g) => groupCard(g)).join('')}
       ${loose.length ? groupCard({ id: '', title: 'עוד' }) : ''}</div>
     <div class="col">${middotCard()}${textCard()}
       ${ui.addingGroup ? `<div class="ink card">${inlineAdd('newGroup', 'שם הקבוצה, למשל: קבלות טובות', 'addGroup')}</div>`
@@ -175,8 +187,8 @@ function openGoalSheet(id) {
   const g = id ? store.tracker(id) : null;
   ui.draft = g
     ? { id: g.id, kind: 'goal', name: g.name, target: g.target ?? '', unit: g.unit || '', deadline: g.deadline || '', link: g.link || '', since: g.since || '', start: g.start ?? '', manual: '' }
-    : { id: '', kind: 'goal', name: '', target: '', unit: '', deadline: '', link: '', since: today(), start: '', manual: '' };
-  openSheet(g ? 'עריכת יעד' : 'יעד חדש', renderGoalSheet);
+    : { id: '', kind: 'goal', name: '', target: '', unit: '', deadline: '', link: '', since: today(), start: '', manual: '', freq: 'day', times: '1' };
+  openSheet(g ? 'עריכת יעד' : 'מטרה או מטלה חדשה', renderGoalSheet);
 }
 function renderGoalSheet() {
   const d = ui.draft;
@@ -185,9 +197,11 @@ function renderGoalSheet() {
   const summable = link && ['activity', 'minutes', 'counter'].includes(link.type);
   const f = (label, key, attrs = '') => `<div class="field"><label for="g-${key}">${label}</label><input id="g-${key}" class="inp" value="${esc(d[key])}" data-in="draft" data-k="${key}" ${attrs}></div>`;
   const isNew = !d.id;
-  return `${isNew ? seg([['habit', 'הרגל יומי'], ['goal', 'יעד עם תאריך']], d.kind, 'draft', { k: 'kind' }) : ''}
+  return `${isNew ? seg([['habit', 'הרגל או מטלה'], ['goal', 'יעד עם תאריך']], d.kind, 'draft', { k: 'kind' }) : ''}
     ${f('שם', 'name', 'placeholder="למשל: 100 ק״מ ריצה"')}
-    ${d.kind === 'habit' ? '<div class="note">הרגל יומי מסומן בוי כל יום, ומופיע בסיכום הערב ובהרגלים.</div>' : `
+    ${d.kind === 'habit' ? `<div class="field"><div class="flabel">באיזו תדירות</div>${chips(FREQS, d.freq, 'draft', { k: 'freq' })}</div>
+      ${d.freq === 'week' ? `<div class="field"><div class="flabel">כמה פעמים בשבוע</div>${chips([1, 2, 3, 4, 5, 6].map((n) => [String(n), String(n)]), String(d.times), 'draft', { k: 'times' })}</div>` : ''}
+      <div class="note">${d.freq === 'day' ? 'הרגל יומי מסומן בוי כל יום, ומופיע בסיכום הערב ובהרגלים.' : 'המטלה מופיעה במסך היום ובסיכום הערב, ולא מורידה את האחוז היומי.'}</div>` : `
     <div class="field"><label for="g-link">מחובר למעקב</label><select id="g-link" data-in="draft" data-k="link" data-rerender="1">
       <option value="">בלי, אעדכן ידנית</option>${linkable.map((t) => `<option value="${esc(t.id)}" ${t.id === d.link ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
     <div class="grid2">${f('יעד (מספר)', 'target', 'inputmode="decimal" dir="ltr"')}${link ? `<div class="field"><div class="flabel">יחידה</div><div class="inp" style="display:flex;align-items:center">${esc(link.type === 'hours' ? 'דקות' : link.unit || '')}</div></div>` : f('יחידה', 'unit')}</div>
@@ -234,19 +248,20 @@ export const actions = {
     scheduleSync();
   },
   soulToggle(ds) {
-    const t = store.tracker(ds.id);
-    store.setVal(today(), ds.id, !isDone(t, today()));
+    const t = store.tracker(ds.id), d = ds.d || today();
+    store.setVal(d, ds.id, !isDone(t, d));
     scheduleSync();
   },
   soulCount(ds) {
-    const v = Math.max(0, (Number(store.val(today(), ds.id)) || 0) + Number(ds.dir));
-    store.setVal(today(), ds.id, v);
+    const d = ds.d || today();
+    store.setVal(d, ds.id, Math.max(0, (Number(store.val(d, ds.id)) || 0) + Number(ds.dir)));
     scheduleSync();
   },
   score(ds) {
-    const cur = store.val(today(), ds.id);
+    const d = ds.d || today();
+    const cur = store.val(d, ds.id);
     const n = Number(ds.v);
-    store.setVal(today(), ds.id, cur === n ? null : n);
+    store.setVal(d, ds.id, cur === n ? null : n);
     scheduleSync();
   },
   pickMiddah() { setUi({ pickMiddah: !ui.pickMiddah }); },
@@ -272,7 +287,7 @@ export const actions = {
     const name = (d.name || '').trim();
     if (!name) { toast('צריך לתת שם'); return; }
     if (d.kind === 'habit') {
-      store.addTracker({ domain: 'habits', type: 'check', name });
+      store.addTracker({ domain: 'habits', type: 'check', name, freq: d.freq, times: Number(d.times) || 1 });
     } else {
       const target = Number(String(d.target).replace(',', '.'));
       if (!(target || target === 0) || isNaN(target)) { toast('צריך למלא יעד במספרים'); return; }
@@ -317,7 +332,7 @@ export const inputs = {
     if (ev === 'change') scheduleSync();
   },
   soulText(value, ds, el, ev) {
-    store.setVal(today(), ds.id, value, { silent: true });
+    store.setVal(ds.d || today(), ds.id, value, { silent: true });
     scheduleSync(ev === 'change' ? 500 : 4000);
   },
 };

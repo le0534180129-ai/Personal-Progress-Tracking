@@ -5,6 +5,7 @@ import { store } from './store.js';
 import { today, parseIso } from './util.js';
 
 // ---------------------------------------------------------------- Google Sheet
+const inflight = new Set();   // downloads in progress, by date or cache key
 const sheet = () => store.local.sheet;
 export const sheetReady = () => !!(sheet().url && sheet().secret);
 
@@ -164,6 +165,37 @@ export function markCheckinDone(date) {
 export const testPush = () => callWorker('/test', {});
 export const pingWorker = () => callWorker('/ping', {});
 
+// ---------------------------------------------------------------- end of Shabbat (Hebcal)
+const HAV_PREFIX = 'mt.havdalah.';
+/** Has this Saturday's Shabbat ended? Without a known time: only from 21:00. */
+export function shabbatOver(saturday) {
+  const t = today();
+  if (t !== saturday) return t > saturday;
+  const at = localStorage.getItem(HAV_PREFIX + store.settings().city.id + '.' + saturday);
+  if (at) return Date.now() >= new Date(at).getTime();
+  return new Date().getHours() >= 21;
+}
+export async function loadHavdalah(saturday) {
+  const geo = store.settings().city.id;
+  const key = HAV_PREFIX + geo + '.' + saturday;
+  if (localStorage.getItem(key) || inflight.has(key) || !navigator.onLine) return;
+  inflight.add(key);
+  try {
+    const url = `https://www.hebcal.com/hebcal?v=1&cfg=json&maj=on&c=on&M=on&i=on&geonameid=${geo}&start=${saturday}&end=${saturday}`;
+    const j = await (await fetch(url)).json();
+    const it = (j.items || []).find((x) => x.category === 'havdalah');
+    if (it) {
+      Object.keys(localStorage).filter((k) => k.startsWith(HAV_PREFIX)).forEach((k) => localStorage.removeItem(k));
+      localStorage.setItem(key, it.date);
+      store.emit('havdalah');
+    }
+  } catch (e) {
+    console.warn('hebcal', e);
+  } finally {
+    inflight.delete(key);
+  }
+}
+
 // ---------------------------------------------------------------- Sefaria
 const SEF_PREFIX = 'mt.sefaria.';
 
@@ -171,7 +203,6 @@ const SEF_PREFIX = 'mt.sefaria.';
 export function sefariaCached(date = today()) {
   try { return JSON.parse(localStorage.getItem(SEF_PREFIX + date) || 'null'); } catch { return null; }
 }
-const inflight = new Set();
 export async function loadSefaria(date = today()) {
   if (sefariaCached(date) || inflight.has(date) || !navigator.onLine) return;
   inflight.add(date);

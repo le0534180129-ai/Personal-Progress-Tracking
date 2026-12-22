@@ -103,6 +103,7 @@ export const store = {
     const wasLive = !t.deleted && t.active;
     const isLive = !(patch.deleted ?? t.deleted) && (patch.active ?? t.active);
     if (wasLive !== isLive) this.setLive(t, isLive);
+    if ('freq' in patch && (patch.freq || 'day') !== (t.freq || 'day')) this.recordFreq(t, patch.freq || 'day');
     if ('goal' in patch && (patch.goal ?? null) !== (t.goal ?? null)) this.recordGoal(t, patch.goal ?? null);
     Object.assign(t, patch);
     this.touchConfig(opts);
@@ -187,6 +188,26 @@ export const store = {
     let g = h[0][1];
     for (const [from, v] of h) if (from <= date) g = v;
     return g;
+  },
+  /** Frequency history, like the goal's: a change applies from today on. */
+  recordFreq(t, freq) {
+    const d = today();
+    const born = this.lifeOf(t)[0];
+    if (born && born[0] >= d) { t.freqHist = [[MIN_DAY, freq]]; return; }   // added today: never had another one
+    const h = Array.isArray(t.freqHist) ? t.freqHist.map((p) => [...p]) : [[MIN_DAY, t.freq || 'day']];
+    const last = h[h.length - 1];
+    if (last[0] >= d) last[1] = freq; else h.push([d, freq]);
+    if (h.length > 1 && h[h.length - 1][1] === h[h.length - 2][1]) h.pop();
+    t.freqHist = h;
+  },
+  /** 'day' | 'alt' (every second day) | 'week' (t.times a week), as it was on that day. */
+  freqOn(t, date) {
+    if (t.type !== 'check') return 'day';
+    const h = t.freqHist;
+    if (!Array.isArray(h) || !h.length) return t.freq || 'day';
+    let f = h[0][1];
+    for (const [from, v] of h) if (from <= date) f = v;
+    return f;
   },
   /** Every tracker that existed on that day, deleted or switched off since included. */
   trackersOn(date, filter = () => true) {

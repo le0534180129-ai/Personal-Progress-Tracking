@@ -8,6 +8,12 @@
   --cyan-soft: rgba(34, 211, 238, .45);
   --line: 2.5px solid var(--ink);
   --shadow: 4px 4px 0 var(--ink);
+  --glow:
+    radial-gradient(75% 38% at 100% 4%, rgba(34, 211, 238, .5), transparent 72%),
+    radial-gradient(70% 34% at 0% 14%, rgba(250, 204, 21, .5), transparent 72%),
+    radial-gradient(80% 36% at 0% 58%, rgba(255, 138, 120, .42), transparent 72%),
+    radial-gradient(85% 40% at 100% 78%, rgba(150, 130, 255, .32), transparent 72%),
+    radial-gradient(80% 30% at 20% 104%, rgba(34, 211, 238, .38), transparent 72%);
   --nav-h: 62px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
@@ -28,9 +34,11 @@ body {
 button, input, select, textarea { font-family: inherit; color: var(--ink); }
 button { cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
-.blob { position: fixed; border-radius: 50%; pointer-events: none; z-index: 0; }
-.blob.y { width: 420px; height: 340px; background: var(--yellow); opacity: .22; filter: blur(70px); top: -120px; left: -120px; }
-.blob.c { width: 440px; height: 360px; background: var(--cyan); opacity: .16; filter: blur(80px); bottom: -60px; right: -140px; }
+/* Soft glow behind everything, in the same tints as the bottom bar. */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background: var(--glow);
+}
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---------- layout */
@@ -126,6 +134,7 @@ button.tile { font: inherit; color: inherit; }
   justify-content: center; font-weight: 700; font-size: 16px; background: #fff;
 }
 .box.on { background: var(--cyan); box-shadow: 2px 2px 0 var(--ink); }
+.box.soft { background: rgba(34,211,238,.35); }
 .chk .name { flex: 1 1 auto; min-width: 0; font-size: 15px; font-weight: 500; }
 .chk .meta { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--muted); }
 
@@ -242,7 +251,7 @@ nav.tabbar a[aria-current="page"] { background: var(--yellow); font-weight: 700;
   background: linear-gradient(175deg, #fff, #fbfaf6);
 }
 .sheet .card-h { position: sticky; top: -14px; background: inherit; z-index: 1; padding-top: 2px; }
-.full-screen { position: fixed; inset: 0; z-index: 40; overflow-y: auto; -webkit-overflow-scrolling: touch; background-color: var(--paper); background-image: radial-gradient(rgba(17, 17, 17, .09) 1.2px, transparent 1.5px); background-size: 18px 18px; }
+.full-screen { position: fixed; inset: 0; z-index: 40; overflow-y: auto; -webkit-overflow-scrolling: touch; background: radial-gradient(rgba(17, 17, 17, .09) 1.2px, transparent 1.5px) 0 0 / 18px 18px, var(--glow), var(--paper); }
 .full-screen main.screen { padding-bottom: calc(28px + var(--safe-b)); }
 
 .toast {

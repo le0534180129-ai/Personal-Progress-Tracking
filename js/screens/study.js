@@ -7,12 +7,23 @@ import { dailyLearning, tracks, isDone, trackPos, trackPct, trackForecast, weekD
 import { openStudy, recentLogs } from './common.js';
 import { sefariaCached, loadSefaria, scheduleSync } from '../sync.js';
 
-export function render() {
-  const d = today();
+export function dailyCard(d) {
   const dl = dailyLearning();
   const done = dl.filter((t) => isDone(t, d)).length;
   const sef = sefariaCached(d);
   if (!sef && dl.some((t) => t.auto)) loadSefaria(d);
+  return `<div class="ink card tight">
+        <div class="card-h"><div class="card-t">הסדר היומי</div>${badge(`${done} מתוך ${dl.length}`)}</div>
+        ${dl.length ? dl.map((t) => checkRow({
+          on: isDone(t, d), name: t.name, meta: t.auto ? (sef ? sef[t.auto] || '' : '…') : '', actAttr: act('toggleLearn', { id: t.id, d }),
+        })).join('') : '<div class="empty">אין לימוד יומי. מוסיפים בהגדרות ← לימוד.</div>'}
+      </div>`;
+}
+
+export function render() {
+  const d = today();
+  const dl = dailyLearning();
+  const done = dl.filter((t) => isDone(t, d)).length;
   const week = studyMinutes(weekDates(weekStart(d)));
   const tr = tracks();
   const [main, ...rest] = tr;
@@ -31,12 +42,7 @@ export function render() {
   return `<main class="screen">
     ${header({ sub: `השבוע: ${fmtDuration(week)}`, title: 'לימוד', sticker: dl.length ? `${done}/${dl.length} היום` : '' })}
     <div class="col">
-      <div class="ink card tight">
-        <div class="card-h"><div class="card-t">הסדר היומי</div>${badge(`${done} מתוך ${dl.length}`)}</div>
-        ${dl.length ? dl.map((t) => checkRow({
-          on: isDone(t, d), name: t.name, meta: t.auto ? (sef ? sef[t.auto] || '' : '…') : '', actAttr: act('toggleLearn', { id: t.id }),
-        })).join('') : '<div class="empty">אין לימוד יומי. מוסיפים בהגדרות ← לימוד.</div>'}
-      </div>
+      ${dailyCard(d)}
       ${mainCard}
     </div>
     <div class="col">
@@ -49,8 +55,8 @@ export function render() {
 
 export const actions = {
   toggleLearn(ds) {
-    const t = store.tracker(ds.id);
-    store.setVal(today(), ds.id, !isDone(t, today()));
+    const t = store.tracker(ds.id), d = ds.d || today();
+    store.setVal(d, ds.id, !isDone(t, d));
     scheduleSync();
   },
   studyLog(ds) { openStudy(ds.id || ''); },

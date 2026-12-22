@@ -3,7 +3,7 @@
 
 import { store } from '../store.js';
 import { ui, setUi } from '../state.js';
-import { DOMAINS, TYPES, TYPES_BY_DOMAIN, SEFARIA_SOURCES, CITIES, HEALTH_KEYS } from '../defaults.js';
+import { DOMAINS, FREQS, TYPES, TYPES_BY_DOMAIN, SEFARIA_SOURCES, CITIES, HEALTH_KEYS } from '../defaults.js';
 import { esc, today, uid, relTime, DAY_LETTERS, iso } from '../util.js';
 import { header, act, seg, chips, switchBtn, icons, badge, openSheet, closeSheet, refreshSheet, toast } from '../ui.js';
 import { trackerSub, NUMERIC } from './common.js';
@@ -43,6 +43,10 @@ function editPanel(t) {
   const parts = [];
   parts.push(f(t, 'שם', 'name'));
   parts.push(`<div class="field"><div class="flabel">איך מודדים</div>${chips(typeOpts, t.type, 'tfSet', { id: t.id, k: 'type' })}</div>`);
+  if (t.type === 'check' && ['habits', 'soul'].includes(t.domain)) {
+    parts.push(`<div class="field"><div class="flabel">באיזו תדירות</div>${chips(FREQS, t.freq || 'day', 'tfSet', { id: t.id, k: 'freq' })}</div>`);
+    if (t.freq === 'week') parts.push(select(t, 'כמה פעמים בשבוע', 'times', [1, 2, 3, 4, 5, 6].map((n) => [n, n === 1 ? 'פעם אחת' : n === 2 ? 'פעמיים' : `${n} פעמים`])));
+  }
   if (t.domain === 'soul' && ['check', 'counter'].includes(t.type)) {
     parts.push(select(t, 'קבוצה במסך חשבון נפש', 'group', [['', 'בלי קבוצה ("עוד")'], ...store.groups().map((g) => [g.id, g.title])]));
   }
@@ -413,7 +417,7 @@ export const inputs = {
   tf(value, ds, el, ev) {
     const t = store.tracker(ds.id);
     if (!t) return;
-    const numeric = ['goal', 'total', 'step', 'target'];
+    const numeric = ['goal', 'total', 'step', 'target', 'times'];
     let v = value;
     if (numeric.includes(ds.k)) {
       v = String(value).trim() === '' ? null : Number(String(value).replace(',', '.'));
