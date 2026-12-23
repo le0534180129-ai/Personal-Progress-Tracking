@@ -26,7 +26,7 @@ const TABS = [
 const ACTIONS = Object.assign({}, common.actions, update.actions, study.actions, data.actions, goals.actions, settings.actions, backfill.actions, {
   go(ds) { location.hash = '#/' + ds.tab; },
 });
-const INPUTS = Object.assign({}, common.inputs, update.inputs, goals.inputs, settings.inputs, backfill.inputs);
+const INPUTS = Object.assign({}, common.inputs, update.inputs, study.inputs, goals.inputs, settings.inputs, backfill.inputs);
 
 const view = document.getElementById('view');
 const settingsEl = document.getElementById('settings');

@@ -56,7 +56,7 @@ function editPanel(t) {
     if (t.type === 'number' || t.type === 'counter') parts.push(`<div class="grid2">${select(t, 'יעד לכל', 'period', [['day', 'יום'], ['week', 'שבוע']])}${f(t, 'קפיצה בכל לחיצה', 'step', 'inputmode="decimal" dir="ltr"')}</div>`);
   }
   if (t.type === 'track') {
-    parts.push(`<div class="grid2">${f(t, 'סה״כ', 'total', 'inputmode="decimal" dir="ltr"')}${f(t, 'יחידה', 'unit', 'placeholder="דפים / עמ׳ / שיעורים"')}</div>`);
+    parts.push(`<div class="grid2">${f(t, 'סה״כ', 'total', 'inputmode="decimal" dir="ltr" placeholder="כמה יש בספר?"')}${f(t, 'יחידה', 'unit', 'placeholder="דפים / עמ׳ / שיעורים"')}</div>`);
     parts.push(`<div class="field"><label for="tf-pos">איפה אני עכשיו</label><input id="tf-pos" class="inp" inputmode="decimal" dir="ltr" value="${esc(trackPos(t))}" data-in="trackPos" data-id="${esc(t.id)}"></div>`);
   }
   if (t.type === 'daily') parts.push(select(t, 'מה מופיע ליד השם (מ-Sefaria)', 'auto', [['', 'כלום'], ...SEFARIA_SOURCES]));
@@ -269,7 +269,8 @@ export const actions = {
       const t = store.tracker(ds.id);
       if (ds.v === 'hours') Object.assign(patch, { unit: 'שעות', step: 10 });
       if (ds.v === 'activity') Object.assign(patch, { unit: 'ק״מ', period: 'week' });
-      if (ds.v === 'track' && !t.total) Object.assign(patch, { total: 100 });
+      // A book: pages by default, and the real total is asked for instead of a made-up 100.
+      if (ds.v === 'track' && !t.unit) Object.assign(patch, { unit: 'עמ׳' });
       if (ds.v === 'goal' && t.target == null) Object.assign(patch, { target: 10, since: today() });
       if (ds.v === 'counter' && !t.goal) Object.assign(patch, { goal: null });
     }

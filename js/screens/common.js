@@ -119,6 +119,10 @@ function renderWorkout() {
 }
 
 // ---------------------------------------------------------------- study sheet
+/** Learning measured in time on its own tracker (guitar, English…), not the general study time. */
+const timedLearning = () => store.active((t) => t.domain === 'learn' && t.id !== 'study' && ['minutes', 'hours'].includes(t.type));
+const isTimed = (t) => !!t && t.domain === 'learn' && t.id !== 'study' && ['minutes', 'hours'].includes(t.type);
+
 export function openStudy(trackId = '') {
   const t = trackId ? store.tracker(trackId) : tracks()[0];
   ui.draft = { track: t ? t.id : '', minutes: '', pos: '', note: '', date: ui.date || today() };
@@ -126,8 +130,9 @@ export function openStudy(trackId = '') {
 }
 function renderStudy() {
   const d = ui.draft;
-  const t = d.track ? store.tracker(d.track) : null;
-  const opts = [['', 'לימוד כללי (בלי מסלול)'], ...tracks().map((x) => [x.id, x.name])];
+  const sel = d.track ? store.tracker(d.track) : null;
+  const t = sel && sel.type === 'track' ? sel : null;
+  const opts = [['', 'לימוד כללי (בלי מסלול)'], ...tracks().map((x) => [x.id, x.name]), ...timedLearning().map((x) => [x.id, x.name])];
   return `<div class="field"><label for="s-track">מה למדת?</label><select id="s-track" data-in="draft" data-k="track" data-rerender="1">
       ${opts.map(([id, n]) => `<option value="${esc(id)}" ${id === d.track ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
     <div class="grid2">
@@ -135,7 +140,7 @@ function renderStudy() {
       ${t ? `<div class="field"><label for="s-pos">הגעתי עד (${esc(t.unit || '')})</label><input id="s-pos" class="inp" inputmode="decimal" dir="ltr" placeholder="${esc(String(trackPos(t)))}" value="${esc(d.pos)}" data-in="draft" data-k="pos"></div>` : '<div></div>'}
     </div>
     ${t ? `<div class="note">עכשיו: ${esc(String(trackPos(t)))} מתוך ${esc(String(t.total || 0))} ${esc(t.unit || '')}</div>` : ''}
-    <div class="field"><label for="s-note">הערה</label><input id="s-note" class="inp" placeholder="לא חובה" value="${esc(d.note)}" data-in="draft" data-k="note"></div>
+    ${isTimed(sel) ? `<div class="note">הדקות יתווספו ל"${esc(sel.name)}" ביום שבחרת.</div>` : `<div class="field"><label for="s-note">הערה</label><input id="s-note" class="inp" placeholder="לא חובה" value="${esc(d.note)}" data-in="draft" data-k="note"></div>`}
     <div class="field"><label for="s-date">תאריך</label><input id="s-date" class="inp" type="date" value="${esc(d.date)}" max="${today()}" data-in="draft" data-k="date"></div>
     <button class="btn-primary" ${act('saveStudy')}>שמירה</button>`;
 }
@@ -191,6 +196,16 @@ export const actions = {
   saveStudy() {
     const d = ui.draft;
     const minutes = Number(d.minutes) || 0;
+    const sel = d.track ? store.tracker(d.track) : null;
+    if (isTimed(sel)) {
+      if (!(minutes > 0)) { toast('צריך למלא כמה דקות'); return; }
+      store.setVal(d.date, sel.id, (Number(store.val(d.date, sel.id)) || 0) + minutes, { silent: true });
+      closeSheet();
+      store.emit('data');
+      toast(`נוספו ${minutes} דקות ל${sel.name}`);
+      scheduleSync();
+      return;
+    }
     const pos = d.pos === '' ? null : Number(String(d.pos).replace(',', '.'));
     if (!minutes && pos == null) { toast('צריך למלא זמן או עד איפה הגעת'); return; }
     const id = uid('l');
