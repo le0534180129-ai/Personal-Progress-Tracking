@@ -6,6 +6,7 @@ import { header, badge, bar, act } from '../ui.js';
 import { rings, weekLine } from '../charts.js';
 import { habitList, habitsOn, dailyLearning, isDone, checkinStreak, dayRatio, sumRange, lastValue, trackPos, trackPct, goalProgress } from '../stats.js';
 import { fmtVal, streakText, tasksCard } from './common.js';
+import { isWeigh, weighCard } from './weigh.js';
 import { shabbatBanner } from './backfill.js';
 
 function movementPct(d) {
@@ -58,6 +59,7 @@ function tile(t, d) {
 function chartCard(d) {
   const t = store.active((x) => x.homeChart && ['number', 'hours', 'counter', 'minutes'].includes(x.type))[0];
   if (!t) return '';
+  if (isWeigh(t)) return weighCard(t);
   const days = lastDays(7, d);
   const slots = days.map((x) => {
     const v = store.val(x, t.id);

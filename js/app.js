@@ -13,6 +13,7 @@ import * as data from './screens/data.js';
 import * as goals from './screens/goals.js';
 import * as settings from './screens/settings.js';
 import * as backfill from './screens/backfill.js';
+import * as weigh from './screens/weigh.js';
 
 const SCREENS = { home, update, study, data, goals, fill: backfill };
 const TABS = [
@@ -23,10 +24,10 @@ const TABS = [
   ['goals', 'מטרות', icons.target],
 ];
 
-const ACTIONS = Object.assign({}, common.actions, update.actions, study.actions, data.actions, goals.actions, settings.actions, backfill.actions, {
+const ACTIONS = Object.assign({}, common.actions, update.actions, study.actions, data.actions, goals.actions, settings.actions, backfill.actions, weigh.actions, {
   go(ds) { location.hash = '#/' + ds.tab; },
 });
-const INPUTS = Object.assign({}, common.inputs, update.inputs, study.inputs, goals.inputs, settings.inputs, backfill.inputs);
+const INPUTS = Object.assign({}, common.inputs, update.inputs, study.inputs, goals.inputs, settings.inputs, backfill.inputs, weigh.inputs);
 
 const view = document.getElementById('view');
 const settingsEl = document.getElementById('settings');

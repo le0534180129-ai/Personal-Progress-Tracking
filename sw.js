@@ -1,12 +1,12 @@
 // Service worker: offline app shell, cached fonts, and push notifications.
 // Bump VERSION whenever you upload new files, so phones pick up the change.
-const VERSION = 'mt-1.1.1';
+const VERSION = 'mt-1.2.0';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/util.js', './js/defaults.js', './js/store.js', './js/stats.js', './js/sync.js',
   './js/ui.js', './js/charts.js', './js/state.js',
   './js/screens/common.js', './js/screens/home.js', './js/screens/update.js', './js/screens/study.js',
-  './js/screens/data.js', './js/screens/goals.js', './js/screens/settings.js', './js/screens/backfill.js',
+  './js/screens/data.js', './js/screens/goals.js', './js/screens/settings.js', './js/screens/backfill.js', './js/screens/weigh.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon.svg',
 ];
 

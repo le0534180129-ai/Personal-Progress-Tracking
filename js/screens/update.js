@@ -6,6 +6,7 @@ import { esc, today, fmtLong, fmtNum, round } from '../util.js';
 import { header, badge, checkRow, act, toast } from '../ui.js';
 import { habitList, isDone, checkinDone, lastValue } from '../stats.js';
 import { fmtVal, parseVal, openWorkout, openDatePicker, recentLogs, tasksCard } from './common.js';
+import { isWeigh, weighRow } from './weigh.js';
 import { shabbatBanner } from './backfill.js';
 import { markCheckinDone, scheduleSync, syncNow } from '../sync.js';
 
@@ -34,7 +35,7 @@ function stepper(t, d) {
 
 export function steppersCard(d) {
   const steps = store.active((t) => t.checkin && STEP_TYPES.includes(t.type));
-  return steps.length ? `<div class="ink card" style="gap:6px">${steps.map((t) => stepper(t, d)).join('<hr class="divider">')}</div>` : '';
+  return steps.length ? `<div class="ink card" style="gap:6px">${steps.map((t) => (isWeigh(t) ? weighRow(t, d) : stepper(t, d))).join('<hr class="divider">')}</div>` : '';
 }
 export function habitsCard(d, title) {
   const hb = habitList();
